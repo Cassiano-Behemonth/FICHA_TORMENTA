@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.sin
 import kotlin.math.cos
 import androidx.compose.ui.text.style.TextAlign
+import com.example.rpgapp.utils.DiceRoller
 
 @Composable
 fun FichaRpgScreen(
@@ -51,6 +52,13 @@ fun FichaRpgScreen(
     var manaMax by remember { mutableStateOf("") }
     var deslocamento by remember { mutableStateOf("9m") }
     var tamanho by remember { mutableStateOf("Médio") }
+    var dinheiro by remember { mutableStateOf("0") }
+
+    // Coleta os bônus calculados automaticamente dos itens
+    val bonusDefesa by viewModel.bonusTotalDefesa.collectAsState()
+    val bonusFortitude by viewModel.bonusTotalFortitude.collectAsState()
+    val bonusReflexos by viewModel.bonusTotalReflexos.collectAsState()
+    val bonusVontade by viewModel.bonusTotalVontade.collectAsState()
 
     LaunchedEffect(ficha) {
         ficha?.let {
@@ -69,14 +77,15 @@ fun FichaRpgScreen(
             manaMax = it.manaMax.toString()
             deslocamento = it.deslocamento
             tamanho = it.tamanho
+            dinheiro = it.dinheiro
         }
     }
 
-    LaunchedEffect(nome, forca, destreza, constituicao, inteligencia, sabedoria, carisma, nivel, xp, vidaAtual, vidaMax, manaAtual, manaMax, deslocamento, tamanho) {
+    LaunchedEffect(nome, forca, destreza, constituicao, inteligencia, sabedoria, carisma, nivel, xp, vidaAtual, vidaMax, manaAtual, manaMax, deslocamento, tamanho, dinheiro) {
         kotlinx.coroutines.delay(1000)
         viewModel.salvarFichaCompleta(
             nome, forca, destreza, constituicao, inteligencia, sabedoria, carisma,
-            nivel, xp, vidaAtual, vidaMax, manaAtual, manaMax, deslocamento, tamanho
+            nivel, xp, vidaAtual, vidaMax, manaAtual, manaMax, deslocamento, tamanho, dinheiro
         )
     }
 
@@ -132,7 +141,8 @@ fun FichaRpgScreen(
             when (page) {
                 0 -> FichaTab(
                     nome, forca, destreza, constituicao, inteligencia, sabedoria, carisma,
-                    nivel, xp, vidaAtual, vidaMax, manaAtual, manaMax, deslocamento, tamanho,
+                    nivel, xp, vidaAtual, vidaMax, manaAtual, manaMax, deslocamento, tamanho, dinheiro,
+                    bonusDefesa, bonusFortitude, bonusReflexos, bonusVontade,
                     onNomeChange = { nome = it },
                     onForcaChange = { forca = it },
                     onDestrezaChange = { destreza = it },
@@ -148,7 +158,9 @@ fun FichaRpgScreen(
                     onManaMaxChange = { manaMax = it },
                     onDeslocamentoChange = { deslocamento = it },
                     onTamanhoChange = { tamanho = it },
+                    onDinheiroChange = { dinheiro = it },
                     ficha = ficha,
+                    viewModel = viewModel,
                     onThemeChange = onThemeChange
                 )
                 1 -> PericiasScreen(onBack = {}, viewModel = viewModel)
@@ -166,7 +178,8 @@ fun FichaTab(
     nome: String, forca: String, destreza: String, constituicao: String,
     inteligencia: String, sabedoria: String, carisma: String,
     nivel: String, xp: String, vidaAtual: String, vidaMax: String,
-    manaAtual: String, manaMax: String, deslocamento: String, tamanho: String,
+    manaAtual: String, manaMax: String, deslocamento: String, tamanho: String, dinheiro: String,
+    bonusDefesaCalculado: Int, bonusFortitudeCalculado: Int, bonusReflexosCalculado: Int, bonusVontadeCalculado: Int,
     onNomeChange: (String) -> Unit,
     onForcaChange: (String) -> Unit,
     onDestrezaChange: (String) -> Unit,
@@ -182,7 +195,9 @@ fun FichaTab(
     onManaMaxChange: (String) -> Unit,
     onDeslocamentoChange: (String) -> Unit,
     onTamanhoChange: (String) -> Unit,
+    onDinheiroChange: (String) -> Unit,
     ficha: com.example.rpgapp.data.entity.FichaEntity?,
+    viewModel: com.example.rpgapp.viewmodel.FichaViewModel,
     onThemeChange: () -> Unit
 ) {
     var historicoRolagens by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -190,6 +205,25 @@ fun FichaTab(
     var showDiceAnimation by remember { mutableStateOf(false) }
     var diceResult by remember { mutableStateOf(0) }
     var diceFaces by remember { mutableStateOf(20) }
+
+    // Calcula defesas com os bônus dos itens
+    val defesaTotal = remember(ficha, bonusDefesaCalculado) {
+        10 + (ficha?.modDestreza() ?: 0) + bonusDefesaCalculado
+    }
+    val fortitudeTotal = remember(ficha, bonusFortitudeCalculado) {
+        10 + (ficha?.modConstituicao() ?: 0) + bonusFortitudeCalculado
+    }
+    val reflexosTotal = remember(ficha, bonusReflexosCalculado) {
+        10 + (ficha?.modDestreza() ?: 0) + bonusReflexosCalculado
+    }
+    val vontadeTotal = remember(ficha, bonusVontadeCalculado) {
+        10 + (ficha?.modSabedoria() ?: 0) + bonusVontadeCalculado
+    }
+
+    val defesaBonusIcon = if (bonusDefesaCalculado > 0) "🛡️ +$bonusDefesaCalculado" else ""
+    val fortitudeBonusIcon = if (bonusFortitudeCalculado > 0) "💪 +$bonusFortitudeCalculado" else ""
+    val reflexosBonusIcon = if (bonusReflexosCalculado > 0) "⚡ +$bonusReflexosCalculado" else ""
+    val vontadeBonusIcon = if (bonusVontadeCalculado > 0) "🧠 +$bonusVontadeCalculado" else ""
 
     Column(
         modifier = Modifier
@@ -206,7 +240,32 @@ fun FichaTab(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("▸ PERSONAGEM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(value = nome, onValueChange = onNomeChange, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Nome do personagem") })
+                OutlinedTextField(
+                    value = nome,
+                    onValueChange = onNomeChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Nome do personagem") }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "💰",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    OutlinedTextField(
+                        value = dinheiro,
+                        onValueChange = onDinheiroChange,
+                        label = { Text("Tibares (T$)", fontSize = 12.sp) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("0") }
+                    )
+                }
             }
         }
 
@@ -233,10 +292,10 @@ fun FichaTab(
                 Text("▸ DEFESAS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DefesaDisplay("Defesa", ficha?.defesa() ?: 10, Modifier.weight(1f))
-                    DefesaDisplay("Fort", ficha?.fortitude() ?: 10, Modifier.weight(1f))
-                    DefesaDisplay("Ref", ficha?.reflexos() ?: 10, Modifier.weight(1f))
-                    DefesaDisplay("Vont", ficha?.vontade() ?: 10, Modifier.weight(1f))
+                    DefesaDisplay("Defesa", defesaTotal, defesaBonusIcon, Modifier.weight(1f))
+                    DefesaDisplay("Fort", fortitudeTotal, fortitudeBonusIcon, Modifier.weight(1f))
+                    DefesaDisplay("Ref", reflexosTotal, reflexosBonusIcon, Modifier.weight(1f))
+                    DefesaDisplay("Vont", vontadeTotal, vontadeBonusIcon, Modifier.weight(1f))
                 }
             }
         }
@@ -293,7 +352,7 @@ fun FichaTab(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = dadoCustom, onValueChange = { dadoCustom = it }, label = { Text("Ex: 2d6+3", fontSize = 12.sp) }, modifier = Modifier.weight(1f), singleLine = true)
                     Button(onClick = {
-                        val (resultado, texto) = rolarCustom(dadoCustom)
+                        val (resultado, texto) = DiceRoller.rolarCustom(dadoCustom)
                         if (resultado > 0) {
                             diceResult = resultado
                             diceFaces = 20
@@ -332,11 +391,39 @@ fun AtributoField(label: String, value: String, onValueChange: (String) -> Unit,
 }
 
 @Composable
-fun DefesaDisplay(label: String, valor: Int, modifier: Modifier = Modifier) {
+fun DefesaDisplay(label: String, valor: Int, bonusIcon: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Text(text = valor.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = valor.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (bonusIcon.isNotEmpty()) {
+                    Text(
+                        text = bonusIcon,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
     }
 }
@@ -383,34 +470,4 @@ fun AnimatedDice(faces: Int) {
             drawCircle(color = Color.White, radius = dotRadius, center = center)
         }
     }
-}
-
-fun rolarCustom(expr: String): Pair<Int, String> {
-    val regex = Regex("(\\d+)d(\\d+)([+\\-*/]\\d+)?")
-    val match = regex.find(expr.lowercase()) ?: return Pair(0, "")
-    val qtd = match.groupValues[1].toIntOrNull() ?: return Pair(0, "")
-    val faces = match.groupValues[2].toIntOrNull() ?: return Pair(0, "")
-    val modStr = match.groupValues[3]
-    val resultados = mutableListOf<Int>()
-    repeat(qtd) { resultados.add((1..faces).random()) }
-    val maiorResultado = resultados.maxOrNull() ?: 0
-    val resultadoFinal = if (modStr.isNotEmpty()) {
-        val operador = modStr[0]
-        val valor = modStr.substring(1).toIntOrNull() ?: 0
-        when (operador) {
-            '+' -> maiorResultado + valor
-            '-' -> maiorResultado - valor
-            '*' -> maiorResultado * valor
-            '/' -> if (valor != 0) maiorResultado / valor else maiorResultado
-            else -> maiorResultado
-        }
-    } else maiorResultado
-    val textoFinal = if (qtd > 1) {
-        if (modStr.isNotEmpty()) "dados: ${resultados.joinToString(", ")} $modStr = $resultadoFinal"
-        else "dados: ${resultados.joinToString(", ")} = $maiorResultado"
-    } else {
-        if (modStr.isNotEmpty()) "dado: $maiorResultado $modStr = $resultadoFinal"
-        else "dado: $maiorResultado = $maiorResultado"
-    }
-    return Pair(resultadoFinal, textoFinal)
 }

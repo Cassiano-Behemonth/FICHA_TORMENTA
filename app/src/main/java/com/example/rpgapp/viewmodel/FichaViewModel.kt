@@ -50,6 +50,23 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    // Calcula bônus totais dos itens automaticamente
+    val bonusTotalDefesa: StateFlow<Int> = itens
+        .map { lista -> lista.sumOf { it.bonusDefesa } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    val bonusTotalFortitude: StateFlow<Int> = itens
+        .map { lista -> lista.sumOf { it.bonusFortitude } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    val bonusTotalReflexos: StateFlow<Int> = itens
+        .map { lista -> lista.sumOf { it.bonusReflexos } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    val bonusTotalVontade: StateFlow<Int> = itens
+        .map { lista -> lista.sumOf { it.bonusVontade } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
     init {
         viewModelScope.launch {
             ficha.collect { fichaAtual ->
@@ -78,7 +95,8 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         manaAtual: String,
         manaMax: String,
         deslocamento: String,
-        tamanho: String
+        tamanho: String,
+        dinheiro: String
     ) {
         viewModelScope.launch {
             val fichaAtual = ficha.value ?: FichaEntity()
@@ -98,7 +116,8 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
                     manaAtual = manaAtual.toIntOrNull() ?: 0,
                     manaMax = manaMax.toIntOrNull() ?: 0,
                     deslocamento = deslocamento,
-                    tamanho = tamanho
+                    tamanho = tamanho,
+                    dinheiro = dinheiro
                 )
             )
         }
@@ -223,8 +242,12 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         descricao: String,
         slots: Int,
         bonusDefesa: Int,
+        bonusFortitude: Int,
+        bonusReflexos: Int,
+        bonusVontade: Int,
         bonusAtributo: String,
         tipo: String,
+        acerto: String,
         dano: String
     ) {
         viewModelScope.launch {
@@ -236,8 +259,12 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
                     descricao = descricao,
                     slots = slots,
                     bonusDefesa = bonusDefesa,
+                    bonusFortitude = bonusFortitude,
+                    bonusReflexos = bonusReflexos,
+                    bonusVontade = bonusVontade,
                     bonusAtributo = bonusAtributo,
                     tipo = tipo,
+                    acerto = acerto,
                     dano = dano
                 )
             )

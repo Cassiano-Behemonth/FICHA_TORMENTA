@@ -22,7 +22,19 @@ fun AppNavigation(
         )
     )
 
-    NavHost(navController = nav, startDestination = "ficha") {
+    NavHost(navController = nav, startDestination = "theme_selector") {
+        composable("theme_selector") {
+            ThemeSelectorScreen(
+                currentTheme = currentTheme,
+                onThemeSelected = { theme ->
+                    onThemeChange(theme)
+                    nav.navigate("ficha") {
+                        popUpTo("theme_selector") { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable("ficha") {
             FichaRpgScreen(
                 onSalvar = {},
@@ -31,16 +43,6 @@ fun AppNavigation(
                 onPericias = {},
                 viewModel = viewModel,
                 onThemeChange = { nav.navigate("theme_selector") }
-            )
-        }
-
-        composable("theme_selector") {
-            ThemeSelectorScreen(
-                currentTheme = currentTheme,
-                onThemeSelected = { theme ->
-                    onThemeChange(theme)
-                    nav.popBackStack()
-                }
             )
         }
     }

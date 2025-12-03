@@ -37,6 +37,7 @@ data class FichaEntity(
     val tamanho: String = "Médio",
     val penalidade_armadura: Int = 0,
     val limiteCargaBonus: Int = 0,
+    val dinheiro: String = "0", // Tibares (T$)
 
     // ========== INFORMAÇÕES DO PERSONAGEM ==========
     val nome: String = "",
@@ -54,19 +55,49 @@ data class FichaEntity(
 ) {
     // ========== CÁLCULOS AUTOMÁTICOS ==========
 
-    // Modificadores de atributos
-    fun modForca(): Int = (forca - 10) / 2
-    fun modDestreza(): Int = (destreza - 10) / 2
-    fun modConstituicao(): Int = (constituicao - 10) / 2
-    fun modInteligencia(): Int = (inteligencia - 10) / 2
-    fun modSabedoria(): Int = (sabedoria - 10) / 2
-    fun modCarisma(): Int = (carisma - 10) / 2
+    // Modificadores de atributos (Tormenta20)
+    fun modForca(): Int = calcularModificador(forca)
+    fun modDestreza(): Int = calcularModificador(destreza)
+    fun modConstituicao(): Int = calcularModificador(constituicao)
+    fun modInteligencia(): Int = calcularModificador(inteligencia)
+    fun modSabedoria(): Int = calcularModificador(sabedoria)
+    fun modCarisma(): Int = calcularModificador(carisma)
+
+    private fun calcularModificador(valorAtributo: Int): Int {
+        return when (valorAtributo) {
+            in 1..3 -> -2
+            in 4..7 -> -1
+            in 8..13 -> 0
+            in 14..17 -> 1
+            in 18..19 -> 2
+            in 20..21 -> 3
+            in 22..23 -> 4
+            else -> if (valorAtributo >= 24) (valorAtributo - 20) / 2 + 3 else -2
+        }
+    }
 
     // Defesas (10 + mod + bônus)
     fun defesa(): Int = 10 + modDestreza() + bonusDefesa
     fun fortitude(): Int = 10 + modConstituicao() + bonusFortitude
     fun reflexos(): Int = 10 + modDestreza() + bonusReflexos
     fun vontade(): Int = 10 + modSabedoria() + bonusVontade
+
+    // Detalhamento simplificado da defesa (apenas bônus)
+    fun defesaBonusIcon(): String {
+        return if (bonusDefesa > 0) "🛡️ +$bonusDefesa" else ""
+    }
+
+    fun fortitudeBonusIcon(): String {
+        return if (bonusFortitude > 0) "💪 +$bonusFortitude" else ""
+    }
+
+    fun reflexosBonusIcon(): String {
+        return if (bonusReflexos > 0) "⚡ +$bonusReflexos" else ""
+    }
+
+    fun vontadeBonusIcon(): String {
+        return if (bonusVontade > 0) "🧠 +$bonusVontade" else ""
+    }
 
     // Limite de carga (FOR + bônus)
     fun limiteCarga(): Int = forca + limiteCargaBonus

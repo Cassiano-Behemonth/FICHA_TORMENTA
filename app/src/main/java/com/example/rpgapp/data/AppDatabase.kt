@@ -17,7 +17,7 @@ import com.example.rpgapp.data.entity.*
         HabilidadeEntity::class,
         MagiaEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -216,6 +216,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // ========== MIGRATION 5 -> 6 ==========
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Adiciona campo dinheiro na tabela fichas
+                database.execSQL("ALTER TABLE fichas ADD COLUMN dinheiro TEXT NOT NULL DEFAULT '0'")
+            }
+        }
+
+        // ========== MIGRATION 6 -> 7 ==========
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Adiciona campos de bônus para Fortitude, Reflexos e Vontade na tabela itens
+                database.execSQL("ALTER TABLE itens ADD COLUMN bonusFortitude INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE itens ADD COLUMN bonusReflexos INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE itens ADD COLUMN bonusVontade INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -223,7 +241,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "rpg_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

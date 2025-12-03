@@ -14,6 +14,9 @@ data class ItemEntity(
     val descricao: String = "",
     val slots: Int = 1,
     val bonusDefesa: Int = 0,
+    val bonusFortitude: Int = 0,
+    val bonusReflexos: Int = 0,
+    val bonusVontade: Int = 0,
     val bonusAtributo: String = "",
     val tipo: String = "Geral",
     val acerto: String = "",
@@ -25,6 +28,9 @@ data class ItemEntity(
     }
 
     fun temBonusDefesa(): Boolean = bonusDefesa != 0
+    fun temBonusFortitude(): Boolean = bonusFortitude != 0
+    fun temBonusReflexos(): Boolean = bonusReflexos != 0
+    fun temBonusVontade(): Boolean = bonusVontade != 0
     fun temBonusAtributo(): Boolean = bonusAtributo.isNotBlank()
 
     fun parseBonusAtributo(): Pair<String, Int>? {
@@ -51,9 +57,30 @@ data class ItemEntity(
         return "Defesa $sinal$bonusDefesa"
     }
 
+    fun formatarBonusFortitude(): String {
+        if (!temBonusFortitude()) return ""
+        val sinal = if (bonusFortitude >= 0) "+" else ""
+        return "Fort $sinal$bonusFortitude"
+    }
+
+    fun formatarBonusReflexos(): String {
+        if (!temBonusReflexos()) return ""
+        val sinal = if (bonusReflexos >= 0) "+" else ""
+        return "Ref $sinal$bonusReflexos"
+    }
+
+    fun formatarBonusVontade(): String {
+        if (!temBonusVontade()) return ""
+        val sinal = if (bonusVontade >= 0) "+" else ""
+        return "Vont $sinal$bonusVontade"
+    }
+
     fun formatarTodosBonus(): String {
         val bonus = mutableListOf<String>()
         if (temBonusDefesa()) bonus.add(formatarBonusDefesa())
+        if (temBonusFortitude()) bonus.add(formatarBonusFortitude())
+        if (temBonusReflexos()) bonus.add(formatarBonusReflexos())
+        if (temBonusVontade()) bonus.add(formatarBonusVontade())
         if (temBonusAtributo()) bonus.add(formatarBonusAtributo())
         return bonus.joinToString(", ")
     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rpgapp.data.entity.HabilidadeEntity
 import androidx.compose.foundation.clickable
+import com.example.rpgapp.utils.DiceRoller
 
 @Composable
 fun HabilidadesScreen(
@@ -29,6 +30,8 @@ fun HabilidadesScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var habilidadeToEdit by remember { mutableStateOf<HabilidadeEntity?>(null) }
     var categoriaFiltro by remember { mutableStateOf("Todas") }
+    var historicoRolagens by remember { mutableStateOf<List<String>>(emptyList()) }
+    var dadoCustom by remember { mutableStateOf("") }
 
     // Agrupa habilidades por categoria
     val habilidadesPorCategoria = habilidades.groupBy { it.categoria }
@@ -80,6 +83,64 @@ fun HabilidadesScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text("Adicionar", fontSize = 13.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Sistema de rolagem de dados
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "🎲 ROLAGEM DE DADOS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = dadoCustom,
+                            onValueChange = { dadoCustom = it },
+                            label = { Text("Ex: 2d6+3, 1d20", fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            val (resultado, texto) = DiceRoller.rolarCustom(dadoCustom)
+                            if (resultado > 0) {
+                                historicoRolagens = listOf(texto) + historicoRolagens.take(4)
+                            }
+                        }) {
+                            Text("Rolar")
+                        }
+                    }
+
+                    if (historicoRolagens.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Últimas Rolagens:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        historicoRolagens.take(3).forEach { rolagem ->
+                            Text(
+                                "▹ $rolagem",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
 
@@ -160,7 +221,19 @@ fun HabilidadesScreen(
                         HabilidadeCard(
                             habilidade = habilidade,
                             onEdit = { habilidadeToEdit = habilidade },
-                            onDelete = { viewModel.deletarHabilidade(habilidade) }
+                            onDelete = { viewModel.deletarHabilidade(habilidade) },
+                            onRolarAcerto = { acerto ->
+                                val (resultado, texto) = DiceRoller.rolarAcerto(acerto)
+                                if (resultado > 0) {
+                                    historicoRolagens = listOf("${habilidade.nome} - $texto") + historicoRolagens.take(4)
+                                }
+                            },
+                            onRolarDano = { dano ->
+                                val (resultado, texto) = DiceRoller.rolarDano(dano)
+                                if (resultado > 0) {
+                                    historicoRolagens = listOf("${habilidade.nome} - $texto") + historicoRolagens.take(4)
+                                }
+                            }
                         )
                     }
                 }
@@ -212,7 +285,9 @@ fun HabilidadesScreen(
 fun HabilidadeCard(
     habilidade: HabilidadeEntity,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRolarAcerto: (String) -> Unit,
+    onRolarDano: (String) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -330,19 +405,29 @@ fun HabilidadeCard(
                 )
             }
 
-            // Rolagens (Acerto e Dano)
+            // Botões de rolagem
             if (habilidade.acerto.isNotBlank() || habilidade.dano.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                val rolagens = mutableListOf<String>()
-                if (habilidade.acerto.isNotBlank()) rolagens.add("Acerto: ${habilidade.acerto}")
-                if (habilidade.dano.isNotBlank()) rolagens.add("Dano: ${habilidade.dano}")
-
-                Text(
-                    rolagens.joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (habilidade.acerto.isNotBlank()) {
+                        FilledTonalButton(
+                            onClick = { onRolarAcerto(habilidade.acerto) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("🎯 Acerto: ${habilidade.acerto}", fontSize = 12.sp)
+                        }
+                    }
+                    if (habilidade.dano.isNotBlank()) {
+                        FilledTonalButton(
+                            onClick = { onRolarDano(habilidade.dano) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Lançar: ${habilidade.dano}", fontSize = 12.sp)
+                        }
+                    }
+                }
             }
 
             // Descrição
@@ -521,7 +606,7 @@ fun HabilidadeDialog(
                     OutlinedTextField(
                         value = dano,
                         onValueChange = { dano = it },
-                        label = { Text("Dano") },
+                        label = { Text("Dano/Cura..") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = { Text("1d6") }

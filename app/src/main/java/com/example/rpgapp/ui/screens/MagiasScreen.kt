@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rpgapp.data.entity.MagiaEntity
+import com.example.rpgapp.utils.DiceRoller
 
 @Composable
 fun MagiasScreen(
@@ -31,6 +32,8 @@ fun MagiasScreen(
     var magiaToEdit by remember { mutableStateOf<MagiaEntity?>(null) }
     var circuloFiltro by remember { mutableStateOf(-1) } // -1 = Todos
     var atributoChave by remember { mutableStateOf("INT") }
+    var historicoRolagens by remember { mutableStateOf<List<String>>(emptyList()) }
+    var dadoCustom by remember { mutableStateOf("") }
 
     // Agrupa magias por círculo
     val magiasPorCirculo = magias.groupBy { it.circulo }
@@ -149,6 +152,64 @@ fun MagiasScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Sistema de rolagem de dados
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "🎲 ROLAGEM DE DADOS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = dadoCustom,
+                            onValueChange = { dadoCustom = it },
+                            label = { Text("Ex: 2d6+3, 1d20", fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            val (resultado, texto) = DiceRoller.rolarCustom(dadoCustom)
+                            if (resultado > 0) {
+                                historicoRolagens = listOf(texto) + historicoRolagens.take(4)
+                            }
+                        }) {
+                            Text("Rolar")
+                        }
+                    }
+
+                    if (historicoRolagens.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Últimas Rolagens:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        historicoRolagens.take(3).forEach { rolagem ->
+                            Text(
+                                "▹ $rolagem",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // Filtro por círculo
             if (circulos.size > 1) {
                 ScrollableTabRow(
@@ -227,7 +288,19 @@ fun MagiasScreen(
                             magia = magia,
                             modAtributo = modAtributoChave,
                             onEdit = { magiaToEdit = magia },
-                            onDelete = { viewModel.deletarMagia(magia) }
+                            onDelete = { viewModel.deletarMagia(magia) },
+                            onRolarAcerto = { acerto ->
+                                val (resultado, texto) = DiceRoller.rolarAcerto(acerto)
+                                if (resultado > 0) {
+                                    historicoRolagens = listOf("${magia.nome} - $texto") + historicoRolagens.take(4)
+                                }
+                            },
+                            onRolarDano = { dano ->
+                                val (resultado, texto) = DiceRoller.rolarDano(dano)
+                                if (resultado > 0) {
+                                    historicoRolagens = listOf("${magia.nome} - $texto") + historicoRolagens.take(4)
+                                }
+                            }
                         )
                     }
                 }
@@ -285,7 +358,9 @@ fun MagiaCard(
     magia: MagiaEntity,
     modAtributo: Int,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRolarAcerto: (String) -> Unit,
+    onRolarDano: (String) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -428,19 +503,29 @@ fun MagiaCard(
                 )
             }
 
-            // Rolagens (Acerto e Dano)
+            // Botões de rolagem
             if (magia.acerto.isNotBlank() || magia.dano.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                val rolagens = mutableListOf<String>()
-                if (magia.acerto.isNotBlank()) rolagens.add("Acerto: ${magia.acerto}")
-                if (magia.dano.isNotBlank()) rolagens.add("Dano: ${magia.dano}")
-
-                Text(
-                    rolagens.joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    fontWeight = FontWeight.Bold
-                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (magia.acerto.isNotBlank()) {
+                        FilledTonalButton(
+                            onClick = { onRolarAcerto(magia.acerto) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("🎯 Acerto: ${magia.acerto}", fontSize = 12.sp)
+                        }
+                    }
+                    if (magia.dano.isNotBlank()) {
+                        FilledTonalButton(
+                            onClick = { onRolarDano(magia.dano) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Lançar: ${magia.dano}", fontSize = 12.sp)
+                        }
+                    }
+                }
             }
 
             // Efeito
@@ -691,7 +776,7 @@ fun MagiaDialog(
                     OutlinedTextField(
                         value = dano,
                         onValueChange = { dano = it },
-                        label = { Text("Dano") },
+                        label = { Text("Dano/cura..") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = { Text("3d6") }

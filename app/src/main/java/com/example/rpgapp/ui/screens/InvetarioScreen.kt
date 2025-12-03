@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rpgapp.data.entity.ItemEntity
+import com.example.rpgapp.utils.DiceRoller
 
 @Composable
 fun InventarioScreen(
@@ -27,6 +28,8 @@ fun InventarioScreen(
     val ficha by viewModel.ficha.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var itemToEdit by remember { mutableStateOf<ItemEntity?>(null) }
+    var historicoRolagens by remember { mutableStateOf<List<String>>(emptyList()) }
+    var dadoCustom by remember { mutableStateOf("") }
 
     val slotsUsados = itens.sumOf { it.slotsTotal() }
     val limiteSlots = ficha?.limiteCarga() ?: 0
@@ -120,6 +123,64 @@ fun InventarioScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Sistema de rolagem de dados
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "🎲 ROLAGEM DE DADOS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = dadoCustom,
+                            onValueChange = { dadoCustom = it },
+                            label = { Text("Ex: 2d6+3, 1d20", fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            val (resultado, texto) = DiceRoller.rolarCustom(dadoCustom)
+                            if (resultado > 0) {
+                                historicoRolagens = listOf(texto) + historicoRolagens.take(4)
+                            }
+                        }) {
+                            Text("Rolar")
+                        }
+                    }
+
+                    if (historicoRolagens.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Últimas Rolagens:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        historicoRolagens.take(3).forEach { rolagem ->
+                            Text(
+                                "▹ $rolagem",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             if (itens.isEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -162,7 +223,19 @@ fun InventarioScreen(
                         ItemCard(
                             item = item,
                             onEdit = { itemToEdit = item },
-                            onDelete = { viewModel.deletarItem(item) }
+                            onDelete = { viewModel.deletarItem(item) },
+                            onRolarAcerto = { acerto ->
+                                val (resultado, texto) = DiceRoller.rolarAcerto(acerto)
+                                if (resultado > 0) {
+                                    historicoRolagens = listOf("${item.nome} - $texto") + historicoRolagens.take(4)
+                                }
+                            },
+                            onRolarDano = { dano ->
+                                val (resultado, texto) = DiceRoller.rolarDano(dano)
+                                if (resultado > 0) {
+                                    historicoRolagens = listOf("${item.nome} - $texto") + historicoRolagens.take(4)
+                                }
+                            }
                         )
                     }
                 }
@@ -174,8 +247,8 @@ fun InventarioScreen(
                 title = "Adicionar Item",
                 item = null,
                 onDismiss = { showAddDialog = false },
-                onConfirm = { nome, quantidade, descricao, slots, bonusDefesa, bonusAtributo, tipo, dano ->
-                    viewModel.adicionarItem(nome, quantidade, descricao, slots, bonusDefesa, bonusAtributo, tipo, dano)
+                onConfirm = { nome, quantidade, descricao, slots, bonusDefesa, bonusFort, bonusRef, bonusVont, bonusAtributo, tipo, acerto, dano ->
+                    viewModel.adicionarItem(nome, quantidade, descricao, slots, bonusDefesa, bonusFort, bonusRef, bonusVont, bonusAtributo, tipo, acerto, dano)
                     showAddDialog = false
                 }
             )
@@ -186,7 +259,7 @@ fun InventarioScreen(
                 title = "Editar Item",
                 item = item,
                 onDismiss = { itemToEdit = null },
-                onConfirm = { nome, quantidade, descricao, slots, bonusDefesa, bonusAtributo, tipo, dano ->
+                onConfirm = { nome, quantidade, descricao, slots, bonusDefesa, bonusFort, bonusRef, bonusVont, bonusAtributo, tipo, acerto, dano ->
                     viewModel.atualizarItem(
                         item.copy(
                             nome = nome,
@@ -194,8 +267,12 @@ fun InventarioScreen(
                             descricao = descricao,
                             slots = slots,
                             bonusDefesa = bonusDefesa,
+                            bonusFortitude = bonusFort,
+                            bonusReflexos = bonusRef,
+                            bonusVontade = bonusVont,
                             bonusAtributo = bonusAtributo,
                             tipo = tipo,
+                            acerto = acerto,
                             dano = dano
                         )
                     )
@@ -210,7 +287,9 @@ fun InventarioScreen(
 fun ItemCard(
     item: ItemEntity,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRolarAcerto: (String) -> Unit,
+    onRolarDano: (String) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -330,14 +409,29 @@ fun ItemCard(
                 }
             }
 
-            if (item.dano.isNotBlank()) {
+            // Botões de rolagem de acerto e dano
+            if (item.acerto.isNotBlank() || item.dano.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "Dano: ${item.dano}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (item.acerto.isNotBlank()) {
+                        FilledTonalButton(
+                            onClick = { onRolarAcerto(item.acerto) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("🎯 Acerto: ${item.acerto}", fontSize = 12.sp)
+                        }
+                    }
+                    if (item.dano.isNotBlank()) {
+                        FilledTonalButton(
+                            onClick = { onRolarDano(item.dano) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Lançar: ${item.dano}", fontSize = 12.sp)
+                        }
+                    }
+                }
             }
 
             if (item.descricao.isNotBlank()) {
@@ -357,15 +451,19 @@ fun ItemDialog(
     title: String,
     item: ItemEntity?,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, Int, Int, String, String, String) -> Unit
+    onConfirm: (String, String, String, Int, Int, Int, Int, Int, String, String, String, String) -> Unit
 ) {
     var nome by remember { mutableStateOf(item?.nome ?: "") }
     var quantidade by remember { mutableStateOf(item?.quantidade ?: "1") }
     var descricao by remember { mutableStateOf(item?.descricao ?: "") }
     var slots by remember { mutableStateOf(item?.slots?.toString() ?: "1") }
     var bonusDefesa by remember { mutableStateOf(item?.bonusDefesa?.toString() ?: "0") }
+    var bonusFortitude by remember { mutableStateOf(item?.bonusFortitude?.toString() ?: "0") }
+    var bonusReflexos by remember { mutableStateOf(item?.bonusReflexos?.toString() ?: "0") }
+    var bonusVontade by remember { mutableStateOf(item?.bonusVontade?.toString() ?: "0") }
     var bonusAtributo by remember { mutableStateOf(item?.bonusAtributo ?: "") }
     var tipo by remember { mutableStateOf(item?.tipo ?: "Geral") }
+    var acerto by remember { mutableStateOf(item?.acerto ?: "") }
     var dano by remember { mutableStateOf(item?.dano ?: "") }
 
     AlertDialog(
@@ -424,20 +522,57 @@ fun ItemDialog(
                 HorizontalDivider()
 
                 Text(
-                    "Bônus (opcional)",
+                    "Bônus de Defesas",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                OutlinedTextField(
-                    value = bonusDefesa,
-                    onValueChange = { if (it.length <= 3) bonusDefesa = it },
-                    label = { Text("Bônus de Defesa") },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("Ex: 2 (para +2 na defesa)") }
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = bonusDefesa,
+                        onValueChange = { if (it.length <= 3) bonusDefesa = it },
+                        label = { Text("🛡️ Def", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("0") }
+                    )
+
+                    OutlinedTextField(
+                        value = bonusFortitude,
+                        onValueChange = { if (it.length <= 3) bonusFortitude = it },
+                        label = { Text("💪 Fort", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("0") }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = bonusReflexos,
+                        onValueChange = { if (it.length <= 3) bonusReflexos = it },
+                        label = { Text("⚡ Ref", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("0") }
+                    )
+
+                    OutlinedTextField(
+                        value = bonusVontade,
+                        onValueChange = { if (it.length <= 3) bonusVontade = it },
+                        label = { Text("🧠 Vont", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("0") }
+                    )
+                }
 
                 OutlinedTextField(
                     value = bonusAtributo,
@@ -448,14 +583,37 @@ fun ItemDialog(
                     placeholder = { Text("Ex: FOR+2 ou DES-1") }
                 )
 
-                OutlinedTextField(
-                    value = dano,
-                    onValueChange = { dano = it },
-                    label = { Text("Dano (para armas)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("Ex: 1d6, 2d8+2") }
+                HorizontalDivider()
+
+                Text(
+                    "Rolagens",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = acerto,
+                        onValueChange = { acerto = it },
+                        label = { Text("Acerto") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("1d20") }
+                    )
+
+                    OutlinedTextField(
+                        value = dano,
+                        onValueChange = { dano = it },
+                        label = { Text("Dano/Cura..") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("1d6+2") }
+                    )
+                }
 
                 OutlinedTextField(
                     value = descricao,
@@ -478,8 +636,12 @@ fun ItemDialog(
                             descricao,
                             slots.toIntOrNull() ?: 1,
                             bonusDefesa.toIntOrNull() ?: 0,
+                            bonusFortitude.toIntOrNull() ?: 0,
+                            bonusReflexos.toIntOrNull() ?: 0,
+                            bonusVontade.toIntOrNull() ?: 0,
                             bonusAtributo,
                             tipo,
+                            acerto,
                             dano
                         )
                     }
