@@ -26,11 +26,11 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(
                     try {
                         AppTheme.valueOf(
-                            sharedPrefs.getString("selected_theme", AppTheme.GREEN_BLACK.name)
-                                ?: AppTheme.GREEN_BLACK.name
+                            sharedPrefs.getString("selected_theme", AppTheme.RED_WHITE.name)
+                                ?: AppTheme.RED_WHITE.name
                         )
                     } catch (e: Exception) {
-                        AppTheme.GREEN_BLACK
+                        AppTheme.RED_WHITE
                     }
                 )
             }

@@ -24,8 +24,12 @@ fun InventarioScreen(
     viewModel: com.example.rpgapp.viewmodel.FichaViewModel
 ) {
     val itens by viewModel.itens.collectAsState()
+    val ficha by viewModel.ficha.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var itemToEdit by remember { mutableStateOf<ItemEntity?>(null) }
+
+    val slotsUsados = itens.sumOf { it.slotsTotal() }
+    val limiteSlots = ficha?.limiteCarga() ?: 0
 
     Box(
         modifier = Modifier
@@ -37,7 +41,6 @@ fun InventarioScreen(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            // Cabeçalho
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -72,8 +75,52 @@ fun InventarioScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Carga",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "$slotsUsados / $limiteSlots slots",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (slotsUsados > limiteSlots) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                    }
+
+                    if (slotsUsados > limiteSlots) {
+                        Text(
+                            "⚠️ SOBRECARGA",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             if (itens.isEmpty()) {
-                // Estado vazio
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -88,7 +135,7 @@ fun InventarioScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            "📦",
+                            "🎒",
                             style = MaterialTheme.typography.displayMedium
                         )
                         Text(
@@ -98,14 +145,13 @@ fun InventarioScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Adicione itens, armas, equipamentos e outros objetos",
+                            "Adicione itens, armas, armaduras e equipamentos",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
-                // Lista de itens
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -123,31 +169,34 @@ fun InventarioScreen(
             }
         }
 
-        // Dialog de adicionar
         if (showAddDialog) {
             ItemDialog(
                 title = "Adicionar Item",
                 item = null,
                 onDismiss = { showAddDialog = false },
-                onConfirm = { nome, quantidade, descricao ->
-                    viewModel.adicionarItem(nome, quantidade, descricao)
+                onConfirm = { nome, quantidade, descricao, slots, bonusDefesa, bonusAtributo, tipo, dano ->
+                    viewModel.adicionarItem(nome, quantidade, descricao, slots, bonusDefesa, bonusAtributo, tipo, dano)
                     showAddDialog = false
                 }
             )
         }
 
-        // Dialog de editar
         itemToEdit?.let { item ->
             ItemDialog(
                 title = "Editar Item",
                 item = item,
                 onDismiss = { itemToEdit = null },
-                onConfirm = { nome, quantidade, descricao ->
+                onConfirm = { nome, quantidade, descricao, slots, bonusDefesa, bonusAtributo, tipo, dano ->
                     viewModel.atualizarItem(
                         item.copy(
                             nome = nome,
                             quantidade = quantidade,
-                            descricao = descricao
+                            descricao = descricao,
+                            slots = slots,
+                            bonusDefesa = bonusDefesa,
+                            bonusAtributo = bonusAtributo,
+                            tipo = tipo,
+                            dano = dano
                         )
                     )
                     itemToEdit = null
@@ -174,26 +223,58 @@ fun ItemCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Cabeçalho do item
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        item.nome,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "Quantidade: ${item.quantidade}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            item.nome,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (item.tipo != "Geral") {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    item.tipo,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Qtd: ${item.quantidade}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "•",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "${item.slotsTotal()} slot(s)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -222,7 +303,43 @@ fun ItemCard(
                 }
             }
 
-            // Descrição
+            val todosBonus = item.formatarTodosBonus()
+            if (todosBonus.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "⚡",
+                            fontSize = 16.sp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            todosBonus,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (item.dano.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Dano: ${item.dano}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
             if (item.descricao.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -240,11 +357,16 @@ fun ItemDialog(
     title: String,
     item: ItemEntity?,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String) -> Unit
+    onConfirm: (String, String, String, Int, Int, String, String, String) -> Unit
 ) {
     var nome by remember { mutableStateOf(item?.nome ?: "") }
     var quantidade by remember { mutableStateOf(item?.quantidade ?: "1") }
     var descricao by remember { mutableStateOf(item?.descricao ?: "") }
+    var slots by remember { mutableStateOf(item?.slots?.toString() ?: "1") }
+    var bonusDefesa by remember { mutableStateOf(item?.bonusDefesa?.toString() ?: "0") }
+    var bonusAtributo by remember { mutableStateOf(item?.bonusAtributo ?: "") }
+    var tipo by remember { mutableStateOf(item?.tipo ?: "Geral") }
+    var dano by remember { mutableStateOf(item?.dano ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -258,7 +380,9 @@ fun ItemDialog(
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
             ) {
                 OutlinedTextField(
                     value = nome,
@@ -268,12 +392,69 @@ fun ItemDialog(
                     singleLine = true
                 )
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = quantidade,
+                        onValueChange = { quantidade = it },
+                        label = { Text("Qtd") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = slots,
+                        onValueChange = { if (it.length <= 2) slots = it },
+                        label = { Text("Slots") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                }
+
                 OutlinedTextField(
-                    value = quantidade,
-                    onValueChange = { quantidade = it },
-                    label = { Text("Quantidade") },
+                    value = tipo,
+                    onValueChange = { tipo = it },
+                    label = { Text("Tipo (Geral, Arma, Armadura...)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
+                )
+
+                HorizontalDivider()
+
+                Text(
+                    "Bônus (opcional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                OutlinedTextField(
+                    value = bonusDefesa,
+                    onValueChange = { if (it.length <= 3) bonusDefesa = it },
+                    label = { Text("Bônus de Defesa") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Ex: 2 (para +2 na defesa)") }
+                )
+
+                OutlinedTextField(
+                    value = bonusAtributo,
+                    onValueChange = { bonusAtributo = it },
+                    label = { Text("Bônus de Atributo") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Ex: FOR+2 ou DES-1") }
+                )
+
+                OutlinedTextField(
+                    value = dano,
+                    onValueChange = { dano = it },
+                    label = { Text("Dano (para armas)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Ex: 1d6, 2d8+2") }
                 )
 
                 OutlinedTextField(
@@ -291,7 +472,16 @@ fun ItemDialog(
             TextButton(
                 onClick = {
                     if (nome.isNotBlank()) {
-                        onConfirm(nome, quantidade, descricao)
+                        onConfirm(
+                            nome,
+                            quantidade,
+                            descricao,
+                            slots.toIntOrNull() ?: 1,
+                            bonusDefesa.toIntOrNull() ?: 0,
+                            bonusAtributo,
+                            tipo,
+                            dano
+                        )
                     }
                 },
                 enabled = nome.isNotBlank()

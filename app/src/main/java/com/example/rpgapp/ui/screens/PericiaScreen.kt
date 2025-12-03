@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.rpgapp.viewmodel.FichaViewModel
 import com.example.rpgapp.data.entity.PericiaEntity
+import kotlinx.coroutines.delay
 
 @Composable
 fun PericiasScreen(
@@ -27,36 +28,9 @@ fun PericiasScreen(
     viewModel: FichaViewModel = viewModel()
 ) {
     val pericias by viewModel.pericias.collectAsState()
+    val ficha by viewModel.ficha.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
-
-    // Lista de perícias padrão do sistema
-    val periciasPadrao = listOf(
-        "Acrobacia" to "AGI",
-        "Atletismo" to "FOR",
-        "Ciências" to "PRE",
-        "Crime" to "AGI",
-        "Diplomacia" to "PRE",
-        "Enganação" to "PRE",
-        "Fortitude" to "FOR",
-        "Furtividade" to "AGI",
-        "Iniciativa" to "AGI",
-        "Intimidação" to "PRE",
-        "Intuição" to "PRE",
-        "Investigação" to "PRE",
-        "Luta" to "FOR",
-        "Medicina" to "PRE",
-        "Ocultismo" to "PRE",
-        "Percepção" to "PRE",
-        "Pilotagem" to "AGI",
-        "Pontaria" to "AGI",
-        "Profissão" to "PRE",
-        "Reflexos" to "AGI",
-        "Religião" to "PRE",
-        "Sobrevivência" to "PRE",
-        "Tática" to "PRE",
-        "Tecnologia" to "PRE",
-        "Vontade" to "PRE"
-    )
+    var historicoRolagens by remember { mutableStateOf<List<String>>(emptyList()) }
 
     Column(
         modifier = Modifier
@@ -88,9 +62,7 @@ fun PericiasScreen(
                 if (pericias.isEmpty()) {
                     FilledTonalButton(
                         onClick = {
-                            periciasPadrao.forEach { (nome, attr) ->
-                                viewModel.adicionarPericia(nome, attr)
-                            }
+                            viewModel.adicionarPericiaPadrao()
                         }
                     ) {
                         Text("Padrão", fontSize = 12.sp)
@@ -112,6 +84,35 @@ fun PericiasScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        // Histórico de rolagens
+        if (historicoRolagens.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "📜 Últimas Rolagens",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    historicoRolagens.take(3).forEach { rolagem ->
+                        Text(
+                            "▹ $rolagem",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
 
         if (pericias.isEmpty()) {
             // Estado vazio
@@ -151,18 +152,38 @@ fun PericiasScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 pericias.forEach { pericia ->
                     PericiaCard(
                         pericia = pericia,
+                        ficha = ficha,
                         onTreinoChange = {
-                            viewModel.atualizarPericia(pericia.copy(treino = it))
+                            viewModel.atualizarPericia(pericia.copy(treinada = it))
+                        },
+                        onVantagemChange = {
+                            viewModel.atualizarPericia(
+                                pericia.copy(
+                                    vantagem = it,
+                                    desvantagem = if (it) false else pericia.desvantagem
+                                )
+                            )
+                        },
+                        onDesvantagemChange = {
+                            viewModel.atualizarPericia(
+                                pericia.copy(
+                                    desvantagem = it,
+                                    vantagem = if (it) false else pericia.vantagem
+                                )
+                            )
                         },
                         onBonusChange = {
                             viewModel.atualizarPericia(pericia.copy(bonus = it.toIntOrNull() ?: 0))
                         },
-                        onDelete = { viewModel.deletarPericia(pericia) }
+                        onDelete = { viewModel.deletarPericia(pericia) },
+                        onRolar = { resultado ->
+                            historicoRolagens = listOf(resultado) + historicoRolagens
+                        }
                     )
                 }
             }
@@ -185,81 +206,183 @@ fun PericiasScreen(
 @Composable
 fun PericiaCard(
     pericia: PericiaEntity,
+    ficha: com.example.rpgapp.data.entity.FichaEntity?,
     onTreinoChange: (Boolean) -> Unit,
+    onVantagemChange: (Boolean) -> Unit,
+    onDesvantagemChange: (Boolean) -> Unit,
     onBonusChange: (String) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRolar: (String) -> Unit
 ) {
+    val modAtributo = when (pericia.atributo) {
+        "FOR" -> ficha?.modForca() ?: 0
+        "DES" -> ficha?.modDestreza() ?: 0
+        "CON" -> ficha?.modConstituicao() ?: 0
+        "INT" -> ficha?.modInteligencia() ?: 0
+        "SAB" -> ficha?.modSabedoria() ?: 0
+        "CAR" -> ficha?.modCarisma() ?: 0
+        else -> 0
+    }
+
+    val nivel = ficha?.nivel ?: 1
+    val modificador = pericia.calcularModificador(modAtributo, nivel)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (pericia.treino)
-                MaterialTheme.colorScheme.primaryContainer
-            else
-                MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(12.dp)
         ) {
-            // Nome e atributo
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    pericia.nome,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (pericia.treino)
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    else
-                        MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    pericia.atributo,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            // Linha 1: Nome, Atributo, Modificador
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        pericia.nome,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "${pericia.atributo} • Mod: ${pericia.formatarModificador(modAtributo, nivel)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Botão de rolar
+                FilledTonalButton(
+                    onClick = {
+                        val resultado = rolarPericia(pericia, modificador)
+                        onRolar(resultado)
+                    },
+                    modifier = Modifier.height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
+                    Text("🎲", fontSize = 16.sp)
+                }
             }
 
-            // Controles
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Linha 2: Controles
             Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Bônus
                 OutlinedTextField(
                     value = if (pericia.bonus == 0) "" else pericia.bonus.toString(),
-                    onValueChange = { if (it.length <= 2) onBonusChange(it) },
-                    modifier = Modifier.width(60.dp),
+                    onValueChange = { if (it.length <= 3) onBonusChange(it) },
+                    label = { Text("Bônus", fontSize = 10.sp) },
+                    modifier = Modifier.width(70.dp),
                     singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
-                    placeholder = { Text("±", fontSize = 12.sp) }
+                    textStyle = LocalTextStyle.current.copy(fontSize = 14.sp)
                 )
 
-                // Treino
-                Checkbox(
-                    checked = pericia.treino,
-                    onCheckedChange = onTreinoChange,
-                    modifier = Modifier.size(36.dp)
-                )
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Checkboxes: Treino, Vantagem, Desvantagem
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Treino (checkbox vermelha quando marcada)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onTreinoChange(!pericia.treinada) }
+                    ) {
+                        Checkbox(
+                            checked = pericia.treinada,
+                            onCheckedChange = onTreinoChange,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = MaterialTheme.colorScheme.primary,
+                                uncheckedColor = MaterialTheme.colorScheme.outline
+                            )
+                        )
+                        Text("T", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    // Vantagem
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onVantagemChange(!pericia.vantagem) }
+                    ) {
+                        Checkbox(
+                            checked = pericia.vantagem,
+                            onCheckedChange = onVantagemChange,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = MaterialTheme.colorScheme.tertiary
+                            ),
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Text("V", fontSize = 11.sp)
+                    }
+
+                    // Desvantagem
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onDesvantagemChange(!pericia.desvantagem) }
+                    ) {
+                        Checkbox(
+                            checked = pericia.desvantagem,
+                            onCheckedChange = onDesvantagemChange,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Text("D", fontSize = 11.sp)
+                    }
+                }
 
                 // Deletar
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = "Remover",
                         tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
+        }
+    }
+}
+
+fun rolarPericia(pericia: PericiaEntity, modificador: Int): String {
+    val dado1 = (1..20).random()
+    val dado2 = (1..20).random()
+
+    return when {
+        pericia.vantagem -> {
+            val maior = maxOf(dado1, dado2)
+            val total = maior + modificador
+            "${pericia.nome} (Vantagem): $dado1, $dado2 → $maior + $modificador = $total"
+        }
+        pericia.desvantagem -> {
+            val menor = minOf(dado1, dado2)
+            val total = menor + modificador
+            "${pericia.nome} (Desvantagem): $dado1, $dado2 → $menor + $modificador = $total"
+        }
+        else -> {
+            val total = dado1 + modificador
+            "${pericia.nome}: $dado1 + $modificador = $total"
         }
     }
 }
@@ -275,7 +398,7 @@ fun PericiaDialog(
     var atributoSelecionado by remember { mutableStateOf(pericia?.atributo ?: "FOR") }
     var expandedAtributo by remember { mutableStateOf(false) }
 
-    val atributos = listOf("FOR", "AGI", "PRE")
+    val atributos = listOf("FOR", "DES", "CON", "INT", "SAB", "CAR")
 
     AlertDialog(
         onDismissRequest = onDismiss,

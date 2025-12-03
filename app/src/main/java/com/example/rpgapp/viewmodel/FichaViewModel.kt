@@ -4,9 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rpgapp.data.AppDatabase
-import com.example.rpgapp.data.entity.FichaEntity
-import com.example.rpgapp.data.entity.PericiaEntity
-import com.example.rpgapp.data.entity.ItemEntity
+import com.example.rpgapp.data.entity.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -15,6 +13,8 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
     private val fichaDao = database.fichaDao()
     private val periciaDao = database.periciaDao()
     private val itemDao = database.itemDao()
+    private val habilidadeDao = database.habilidadeDao()
+    private val magiaDao = database.magiaDao()
 
     val ficha: StateFlow<FichaEntity?> = fichaDao.getFicha()
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
@@ -36,13 +36,26 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    val habilidades: StateFlow<List<HabilidadeEntity>> = fichaId
+        .flatMapLatest { id ->
+            if (id > 0) habilidadeDao.getHabilidadesFromFicha(id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val magias: StateFlow<List<MagiaEntity>> = fichaId
+        .flatMapLatest { id ->
+            if (id > 0) magiaDao.getMagiasFromFicha(id)
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
     init {
         viewModelScope.launch {
             ficha.collect { fichaAtual ->
                 if (fichaAtual != null) {
                     _fichaId.value = fichaAtual.id
                 } else {
-                    // Cria ficha inicial
                     val novaFichaId = fichaDao.insertFicha(FichaEntity())
                     _fichaId.value = novaFichaId
                 }
@@ -50,57 +63,61 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun salvarFicha(
-        forca: String,
-        agilidade: String,
-        presenca: String,
-        nex: String,
-        vidaAtual: String,
-        vidaMax: String,
-        sanidadeAtual: String,
-        sanidadeMax: String
-    ) {
-        viewModelScope.launch {
-            val fichaAtual = ficha.value ?: FichaEntity()
-            fichaDao.updateFicha(
-                fichaAtual.copy(
-                    forca = forca.toIntOrNull() ?: 0,
-                    agilidade = agilidade.toIntOrNull() ?: 0,
-                    presenca = presenca.toIntOrNull() ?: 0,
-                    nex = nex.toIntOrNull() ?: 5,
-                    vidaAtual = vidaAtual.toIntOrNull() ?: 0,
-                    vidaMax = vidaMax.toIntOrNull() ?: 0,
-                    sanidadeAtual = sanidadeAtual.toIntOrNull() ?: 0,
-                    sanidadeMax = sanidadeMax.toIntOrNull() ?: 0
-                )
-            )
-        }
-    }
-
     fun salvarFichaCompleta(
         nome: String,
         forca: String,
-        agilidade: String,
-        presenca: String,
-        nex: String,
+        destreza: String,
+        constituicao: String,
+        inteligencia: String,
+        sabedoria: String,
+        carisma: String,
+        nivel: String,
+        xp: String,
         vidaAtual: String,
         vidaMax: String,
-        sanidadeAtual: String,
-        sanidadeMax: String
+        manaAtual: String,
+        manaMax: String,
+        deslocamento: String,
+        tamanho: String
     ) {
         viewModelScope.launch {
             val fichaAtual = ficha.value ?: FichaEntity()
             fichaDao.updateFicha(
                 fichaAtual.copy(
                     nome = nome,
-                    forca = forca.toIntOrNull() ?: 0,
-                    agilidade = agilidade.toIntOrNull() ?: 0,
-                    presenca = presenca.toIntOrNull() ?: 0,
-                    nex = nex.toIntOrNull() ?: 5,
+                    forca = forca.toIntOrNull() ?: 10,
+                    destreza = destreza.toIntOrNull() ?: 10,
+                    constituicao = constituicao.toIntOrNull() ?: 10,
+                    inteligencia = inteligencia.toIntOrNull() ?: 10,
+                    sabedoria = sabedoria.toIntOrNull() ?: 10,
+                    carisma = carisma.toIntOrNull() ?: 10,
+                    nivel = nivel.toIntOrNull() ?: 1,
+                    xp = xp.toIntOrNull() ?: 0,
                     vidaAtual = vidaAtual.toIntOrNull() ?: 0,
                     vidaMax = vidaMax.toIntOrNull() ?: 0,
-                    sanidadeAtual = sanidadeAtual.toIntOrNull() ?: 0,
-                    sanidadeMax = sanidadeMax.toIntOrNull() ?: 0
+                    manaAtual = manaAtual.toIntOrNull() ?: 0,
+                    manaMax = manaMax.toIntOrNull() ?: 0,
+                    deslocamento = deslocamento,
+                    tamanho = tamanho
+                )
+            )
+        }
+    }
+
+    fun atualizarDefesas(
+        bonusDefesa: Int,
+        bonusFortitude: Int,
+        bonusReflexos: Int,
+        bonusVontade: Int
+    ) {
+        viewModelScope.launch {
+            val fichaAtual = ficha.value ?: return@launch
+            fichaDao.updateFicha(
+                fichaAtual.copy(
+                    bonusDefesa = bonusDefesa,
+                    bonusFortitude = bonusFortitude,
+                    bonusReflexos = bonusReflexos,
+                    bonusVontade = bonusVontade
                 )
             )
         }
@@ -109,10 +126,10 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
     fun salvarDescricao(
         nome: String,
         jogador: String,
+        raca: String,
         origem: String,
-        classe: String,
-        trilha: String,
-        patente: String,
+        divindade: String,
+        classes: String,
         aparencia: String,
         personalidade: String,
         historia: String,
@@ -124,10 +141,10 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
                 fichaAtual.copy(
                     nome = nome,
                     jogador = jogador,
+                    raca = raca,
                     origem = origem,
-                    classe = classe,
-                    trilha = trilha,
-                    patente = patente,
+                    divindade = divindade,
+                    classes = classes,
                     aparencia = aparencia,
                     personalidade = personalidade,
                     historia = historia,
@@ -149,6 +166,45 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun adicionarPericiaPadrao() {
+        val periciasPadrao = listOf(
+            PericiaEntity(fichaId = fichaId.value, nome = "Acrobacia", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Adestramento", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Atletismo", atributo = "FOR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Atuação", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Cavalgar", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Conhecimento", atributo = "INT"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Cura", atributo = "SAB"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Diplomacia", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Enganação", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Furtividade", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Guerra", atributo = "INT"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Iniciativa", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Intimidação", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Intuição", atributo = "SAB"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Investigação", atributo = "INT"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Jogatina", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Ladinagem", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Luta", atributo = "FOR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Misticismo", atributo = "INT"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Nobreza", atributo = "INT"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Obter Informação", atributo = "CAR"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Ofício", atributo = "INT"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Percepção", atributo = "SAB"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Pontaria", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Reflexos", atributo = "DES"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Religião", atributo = "SAB"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Sobrevivência", atributo = "SAB"),
+            PericiaEntity(fichaId = fichaId.value, nome = "Vontade", atributo = "SAB")
+        )
+
+        viewModelScope.launch {
+            periciasPadrao.forEach { pericia ->
+                periciaDao.insertPericia(pericia)
+            }
+        }
+    }
+
     fun atualizarPericia(pericia: PericiaEntity) {
         viewModelScope.launch {
             periciaDao.updatePericia(pericia)
@@ -161,14 +217,28 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun adicionarItem(nome: String, quantidade: String, descricao: String) {
+    fun adicionarItem(
+        nome: String,
+        quantidade: String,
+        descricao: String,
+        slots: Int,
+        bonusDefesa: Int,
+        bonusAtributo: String,
+        tipo: String,
+        dano: String
+    ) {
         viewModelScope.launch {
             itemDao.insertItem(
                 ItemEntity(
                     fichaId = fichaId.value,
                     nome = nome,
                     quantidade = quantidade,
-                    descricao = descricao
+                    descricao = descricao,
+                    slots = slots,
+                    bonusDefesa = bonusDefesa,
+                    bonusAtributo = bonusAtributo,
+                    tipo = tipo,
+                    dano = dano
                 )
             )
         }
@@ -183,6 +253,98 @@ class FichaViewModel(application: Application) : AndroidViewModel(application) {
     fun deletarItem(item: ItemEntity) {
         viewModelScope.launch {
             itemDao.deleteItem(item)
+        }
+    }
+
+    fun adicionarHabilidade(
+        nome: String,
+        categoria: String,
+        descricao: String,
+        custoPM: Int,
+        requisitos: String,
+        acao: String,
+        alcance: String,
+        duracao: String,
+        acerto: String,
+        dano: String
+    ) {
+        viewModelScope.launch {
+            habilidadeDao.insertHabilidade(
+                HabilidadeEntity(
+                    fichaId = fichaId.value,
+                    nome = nome,
+                    categoria = categoria,
+                    descricao = descricao,
+                    custoPM = custoPM,
+                    requisitos = requisitos,
+                    acao = acao,
+                    alcance = alcance,
+                    duracao = duracao,
+                    acerto = acerto,
+                    dano = dano
+                )
+            )
+        }
+    }
+
+    fun atualizarHabilidade(habilidade: HabilidadeEntity) {
+        viewModelScope.launch {
+            habilidadeDao.updateHabilidade(habilidade)
+        }
+    }
+
+    fun deletarHabilidade(habilidade: HabilidadeEntity) {
+        viewModelScope.launch {
+            habilidadeDao.deleteHabilidade(habilidade)
+        }
+    }
+
+    fun adicionarMagia(
+        nome: String,
+        escola: String,
+        circulo: Int,
+        execucao: String,
+        alcance: String,
+        area: String,
+        duracao: String,
+        resistencia: String,
+        atributoChave: String,
+        efeito: String,
+        componentes: String,
+        acerto: String,
+        dano: String
+    ) {
+        viewModelScope.launch {
+            magiaDao.insertMagia(
+                MagiaEntity(
+                    fichaId = fichaId.value,
+                    nome = nome,
+                    escola = escola,
+                    circulo = circulo,
+                    execucao = execucao,
+                    alcance = alcance,
+                    area = area,
+                    duracao = duracao,
+                    resistencia = resistencia,
+                    atributoChave = atributoChave,
+                    efeito = efeito,
+                    componentes = componentes,
+                    acerto = acerto,
+                    dano = dano
+                )
+            )
+        }
+    }
+
+    fun atualizarMagia(magia: MagiaEntity) {
+        viewModelScope.launch {
+            magiaDao.updateMagia(magia)
+        }
+    }
+
+    fun deletarMagia(magia: MagiaEntity) {
+        viewModelScope.launch {
+            magiaDao.deleteMagia(magia)
         }
     }
 }
